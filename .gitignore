@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+node_modules/
+dist/
+*.db
+data/raw/*
+data/processed/*
+!data/**/.gitkeep
+# Weights: share via Git LFS or a release asset
+models/*.keras
+models/*.joblib
+
+smoke/
+!models/.gitkeep
+models/*.npy
+models/*.npz
