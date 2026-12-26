@@ -1,0 +1,39 @@
+{
+  "source": "zenodo",
+  "raw_images": 21311,
+  "raw_urls": 154209,
+  "paired": false,
+  "url_shortcut_rule_accuracy": {
+    "starts_https": 0.5028889364433983,
+    "has_www": 0.5854911191953777,
+    "no_path": 0.8370847356509672
+  },
+  "images": {
+    "test": {
+      "phishing": 250,
+      "legitimate": 1602
+    },
+    "train": {
+      "phishing": 1687,
+      "legitimate": 7920
+    },
+    "val": {
+      "phishing": 195,
+      "legitimate": 1656
+    }
+  },
+  "urls": {
+    "test": {
+      "phishing": 12453,
+      "legitimate": 3886
+    },
+    "train": {
+      "phishing": 32165,
+      "legitimate": 28864
+    },
+    "val": {
+      "phishing": 4211,
+      "legitimate": 4705
+    }
+  }
+}
