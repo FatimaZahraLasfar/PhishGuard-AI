@@ -1,0 +1,139 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}\usepackage[T1]{fontenc}\usepackage{lmodern}
+\usepackage[french]{babel}\usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx,booktabs,amsmath,amssymb,float,caption,url}
+\usepackage[hidelinks]{hyperref}
+\input{generated/meta.tex}
+\begin{document}
+\begin{titlepage}\centering\vspace*{3cm}
+{\LARGE\bfseries PhishGuard AI\par}\vspace{6mm}
+{\Large Conception et développement d'un système intelligent multimodal et explicable basé sur le Deep Learning pour la détection du phishing Web\par}
+\vspace{2cm}Projet intégrateur Deep Learning et Machine Learning\\[2mm]\Programme{} --- \Year\\[1cm]
+\Students\\[1cm]Encadrante : \Supervisor\vfill
+{\small Prototype pédagogique : il ne constitue pas une solution de sécurité garantie.}\end{titlepage}
+\tableofcontents\newpage
+
+\section{Introduction et contexte}
+Le phishing (hameçonnage) consiste à imiter un site légitime afin de dérober des identifiants, des données bancaires ou d'autres informations sensibles. Les listes noires ne couvrent que les adresses déjà signalées. Les méthodes d'apprentissage automatique cherchent à généraliser à partir de l'adresse (URL), du contenu HTML ou de l'apparence visuelle de la page \cite{sahingoz,visualphishnet,phishpedia}. Ce projet étudie deux modalités complémentaires, la capture d'écran et l'URL, et les intègre dans une application web complète.
+
+\section{Problématique}
+La combinaison de l'information visuelle et de l'URL améliore-t-elle la détection du phishing par rapport à chaque modalité prise séparément ? Trois questions en découlent : (Q1) quelle est la performance de chaque modalité seule ; (Q2) la fusion fait-elle mieux que le meilleur modèle unimodal sur les mêmes exemples ; (Q3) quelle part des scores provient de biais de collecte des données ? L'hypothèse nulle pour Q2 est que les deux modèles ont le même taux d'erreur. Un résultat négatif est un résultat valide.
+
+\section{Objectifs}
+\begin{itemize}
+\item Comparer un CNN de référence, EfficientNetB0 gelé puis affiné, trois modèles d'URL et trois stratégies de fusion.
+\item Accorder une attention particulière au rappel de la classe phishing et aux faux négatifs.
+\item Fournir un score de confiance calibré et des explications (Grad-CAM, contributions des caractéristiques).
+\item Livrer une API FastAPI, une interface React, une base SQLite, des tests et une documentation.
+\end{itemize}
+
+\section{État de l'art}
+Les approches par URL exploitent des caractéristiques lexicales avec des classifieurs classiques \cite{sahingoz} ou apprennent directement la représentation des caractères et des mots, comme URLNet \cite{urlnet}. Les approches visuelles comparent la page à des pages ou logos de référence : VisualPhishNet apprend une similarité entre captures \cite{visualphishnet}, Phishpedia identifie le logo et le confronte au domaine \cite{phishpedia}, et PhishIntention ajoute l'analyse de l'intention de collecte d'identifiants \cite{phishintention}. CrossPhire fusionne URL, texte et capture d'écran et publie le jeu Phish360 \cite{crossphire}; ses auteurs rapportent sur ce jeu une exactitude de 82,7\,\% avec l'URL seule et de 97,71\,\% après fusion. Ces chiffres ne sont pas directement comparables aux nôtres (encodeurs, modalités et découpage différents).
+
+La fusion multimodale n'est donc pas une nouveauté en soi. La contribution visée ici est une comparaison contrôlée, avec contrôle des fuites de données, explicabilité et application opérationnelle.
+
+\section{Jeux de données et sources}
+\begin{table}[H]\centering\small
+\caption{Jeux de données examinés (effectifs publiés par leurs auteurs)}
+\begin{tabular}{p{3.1cm}p{3.2cm}p{4.3cm}p{3.5cm}}\toprule
+Jeu & Modalités & Taille publiée & Accès / licence\\\midrule
+Phish360 \cite{crossphire} & URL, HTML, capture & 10\,748 (6\,416 légitimes, 4\,332 phishing), 2020--2024 & formulaire ; usage académique\\
+Zenodo 23477065 \cite{zenodo} & URL, capture & 60\,000 URL ; 21\,311 captures & ouvert, CC BY 4.0\\
+PhiUSIIL \cite{phiusiil} & URL, attributs de page & 235\,795 URL & CC BY 4.0\\
+Phish-IRIS \cite{phishiris} & capture & 2\,852, 14 marques + autres & usage académique\\\bottomrule
+\end{tabular}\end{table}
+L'appariement entre les URL et les captures du jeu Zenodo n'est pas documenté sur sa page. PhiUSIIL n'a pas été utilisé pour l'entraînement : les URL légitimes y commencent typiquement par \texttt{https://www.}, contrairement aux URL de phishing \cite{petchetti}, ce qui permet à un modèle d'apprendre le format plutôt que la menace.
+\input{generated/data.tex}
+
+\section{Analyse exploratoire}
+\input{generated/eda.tex}
+
+\section{Prétraitement}
+Un module Python unique sert à l'entraînement et à l'API, ce qui garantit un prétraitement identique.
+\textbf{Images :} conversion RGB, redimensionnement avec conservation du rapport largeur/hauteur puis remplissage à $224\times224$. EfficientNetB0 de Keras reçoit des valeurs entre 0 et 255 (normalisation interne) ; le CNN possède sa propre couche de mise à l'échelle $x' = x/255$. L'augmentation (translation, zoom, contraste, luminosité) n'est active qu'à l'entraînement. Aucun retournement, car un texte en miroir n'est pas réaliste.
+
+\textbf{URL :} suppression du schéma et de \texttt{www.}, puis extraction de 18 caractéristiques : longueurs, nombre de sous-domaines, chiffres, caractères spéciaux, hôte IP, port, paramètres, mots suspects, punycode, profondeur du chemin et entropie du domaine $H=-\sum_c p_c\log_2 p_c$. La standardisation $z=(x-\mu)/\sigma$ est ajustée sur l'entraînement seul. L'indicateur HTTPS est volontairement exclu (biais de collecte) et le nombre de redirections aussi (donnée indisponible).
+
+\textbf{Qualité et fuites :} suppression des captures vides, des doublons exacts et des exemples à étiquettes contradictoires. Les exemples partageant un domaine enregistré ou la même empreinte perceptuelle (dHash) restent dans le même sous-ensemble (70/15/15, stratifié, graine 42). Le déséquilibre est compensé par des poids de classe $w_c = N/(2N_c)$.
+
+\section{Modèle de référence : CNN}
+Quatre blocs (convolution $3\times3$, normalisation par lots, ReLU, max-pooling) avec 32, 64, 128 et 256 filtres, suivis d'un global average pooling, d'un dropout de 0,4 et d'une sortie sigmoïde. La perte est l'entropie croisée binaire pondérée :
+\begin{equation}\mathcal{L}=-\frac1N\sum_{i=1}^{N} w_{y_i}\left[y_i\log\hat p_i+(1-y_i)\log(1-\hat p_i)\right].\end{equation}
+
+\section{EfficientNet et apprentissage par transfert}
+EfficientNet met à l'échelle conjointement profondeur, largeur et résolution \cite{efficientnet}. La variante B0 pré-entraînée sur ImageNet est utilisée en deux temps : (V1) réseau de base gelé, seule la tête est entraînée (Adam, $10^{-3}$) ; (V2) affinage des 40 dernières couches, hors normalisations par lots, avec un taux de $10^{-5}$. L'arrêt anticipé, la réduction du taux d'apprentissage sur plateau et la sauvegarde du meilleur modèle sont appliqués.
+
+\section{Caractéristiques d'URL et modèles}
+Trois modèles sont comparés sur les mêmes caractéristiques : la régression logistique $\hat p=\sigma(\mathbf w^\top\mathbf x+b)$, XGBoost \cite{xgboost} et un perceptron multicouche Keras (64 puis 32 neurones, dropout 0,3).
+
+\section{Architectures de fusion multimodale}
+Soient $\mathbf e\in\mathbb R^{1280}$ le vecteur visuel issu de V2 et $\mathbf u\in\mathbb R^{18}$ les caractéristiques d'URL.
+\begin{itemize}
+\item \textbf{M1, fusion précoce :} $[\mathbf e;\mathbf u]$ concaténés puis une couche dense et une sigmoïde.
+\item \textbf{M2, fusion intermédiaire :} $\hat p=\sigma\big(g([\,\phi_v(\mathbf e);\phi_u(\mathbf u)\,])\big)$, où $\phi_v$ et $\phi_u$ sont des branches apprises. C'est l'architecture principale.
+\item \textbf{M3, fusion tardive :} $\hat p=\alpha\hat p_v+(1-\alpha)\hat p_u$, avec $\alpha$ choisi sur la validation.
+\end{itemize}
+La branche visuelle est gelée pendant la fusion. Comme elle a été affinée sur les mêmes exemples d'entraînement, ses vecteurs y sont optimistes, ce qui peut conduire M1 et M2 à sous-exploiter l'URL.
+
+\section{Explicabilité et Grad-CAM}
+Grad-CAM \cite{gradcam} pondère les cartes $A^k$ de la dernière convolution par la moyenne des gradients du logit $y$ : $\alpha_k=\frac1Z\sum_{i,j}\partial y/\partial A^k_{ij}$, puis $L=\mathrm{ReLU}\big(\sum_k\alpha_kA^k\big)$. L'interface affiche la capture, la carte de chaleur et leur superposition.
+
+Pour l'URL, les contributions sont exactes pour XGBoost (TreeSHAP) et la régression logistique, et estimées par Kernel SHAP \cite{shap} pour le MLP. Pour la fusion, la valeur de Shapley à deux joueurs est calculée exactement, l'absence d'une modalité étant représentée par sa moyenne d'entraînement ($\mathbf e_0,\mathbf u_0$) :
+\begin{equation}\phi_v=\tfrac12\big[f(\mathbf e,\mathbf u_0)-f(\mathbf e_0,\mathbf u_0)+f(\mathbf e,\mathbf u)-f(\mathbf e_0,\mathbf u)\big],\end{equation}
+et symétriquement pour $\phi_u$, avec $\phi_v+\phi_u=f(\mathbf e,\mathbf u)-f(\mathbf e_0,\mathbf u_0)$. Dans l'analyse multimodale, Grad-CAM explique la branche visuelle (classifieur V2) et non la tête de fusion. Ces explications décrivent le comportement du modèle ; elles ne prouvent pas qu'un site est malveillant.
+
+\section{Architecture de l'API}
+L'API FastAPI charge les modèles une seule fois au démarrage. Elle expose \texttt{/health}, \texttt{/model-info}, \texttt{/predict}, \texttt{/predict/image}, \texttt{/predict/url}, \texttt{/predict/multimodal}, \texttt{/history} (liste, détail, suppression, export CSV), \texttt{/statistics}, \texttt{/feedback} et la documentation \texttt{/docs}. Les entrées sont validées (type, taille, image décodable, URL bien formée) et les erreurs utilisent les codes 404, 413, 415, 422 et 503. Une modalité absente n'est jamais inventée. L'API ne visite jamais l'URL soumise. La base SQLite est accessible par SQLAlchemy, ce qui permet de passer à PostgreSQL ; les images envoyées ne sont pas conservées.
+
+\section{Implémentation de l'interface}
+L'interface React/TypeScript (Vite) comprend les pages Accueil, Image, URL, Multimodal, Historique, Statistiques et À propos. Chaque résultat présente la classe, la confiance, les probabilités des deux classes, le temps d'inférence, un message pour non-spécialiste et les explications. Les trois classes les plus probables demandées par le cahier des charges général se réduisent ici à deux, le problème étant binaire. Les fonctions complémentaires réalisées sont : historique, export CSV (et PDF par impression), Grad-CAM, retour utilisateur et tableau de bord.
+\input{generated/screenshots.tex}
+
+\section{Protocole expérimental et tests}
+Métriques : exactitude, précision, rappel, F1, ROC-AUC, PR-AUC, matrice de confusion, taux de faux positifs $FPR=FP/(FP+TN)$ et de faux négatifs $FNR=FN/(FN+TP)$, temps d'inférence. La probabilité est calibrée par mise à l'échelle par température \cite{calibration} ; la température et le seuil (maximisant F1) sont ajustés sur la validation uniquement. La comparaison entre M2 et le meilleur modèle unimodal (choisi sur la validation) utilise le test exact de McNemar \cite{mcnemar} et un intervalle de confiance à 95\,\% par rééchantillonnage apparié (2\,000 tirages).
+
+Les tests automatisés couvrent le prétraitement, la validation des entrées, les points d'accès, le chargement des modèles, les prédictions, l'historique et l'audit des données. Les tests de prédiction utilisent des modèles entraînés sur des données synthétiques : ils vérifient le logiciel, pas la qualité scientifique.
+
+\section{Résultats et comparaison}
+\input{generated/results.tex}
+
+\section{Discussion}
+\input{generated/discussion.tex}
+Les faux négatifs sont l'erreur la plus coûteuse, puisque l'utilisateur fait alors confiance à une page frauduleuse. Le seuil pourrait être abaissé pour augmenter le rappel, au prix de fausses alertes ; ce choix doit être fait sur la validation. Une page de phishing copie par construction l'apparence d'une page légitime : un modèle visuel sans référence de marque peut apprendre des indices liés à la collecte (mise en page, qualité de capture) plutôt que la fraude elle-même. Grad-CAM aide à repérer ce comportement sans le démontrer.
+
+\section{Limites}
+\begin{itemize}
+\item Les données vieillissent ; la performance sur des campagnes récentes est inconnue.
+\item Les deux classes proviennent de sources différentes, ce qui peut introduire des biais non éliminés par le retrait du schéma et de \texttt{www.}
+\item Les captures fournies par un utilisateur diffèrent de celles de l'entraînement (navigateur, résolution).
+\item Robustesse aux attaques adverses non évaluée ; aucune vérification de l'identité de la marque.
+\item Déploiement local, sans authentification : non prévu pour une exposition publique.
+\end{itemize}
+
+\section{Conclusion et perspectives}
+Le projet livre une chaîne complète et reproductible, de la préparation des données à une application explicable. \input{generated/conclusion.tex}
+Les perspectives, \emph{non implémentées}, sont : la modalité texte/HTML, un encodeur d'URL au niveau caractère, l'association logo--domaine, l'évaluation temporelle et inter-jeux, les tests d'évasion et une extension de navigateur.
+
+\section*{Répartition du travail}
+\addcontentsline{toc}{section}{Répartition du travail}
+Étudiant 1 : données, modèles visuels, évaluation. Étudiant 2 : modèles d'URL, fusion, explicabilité, API. Étudiant 3 : interface, base de données, intégration et tests. Méthodologie, rapport et présentation : travail commun. Git : branche \texttt{main} stable, \texttt{develop} d'intégration, branches \texttt{feature/*} fusionnées après relecture.
+
+\begin{thebibliography}{99}\small
+\bibitem{crossphire} A. H. A. Almakhamreh, A. S. Bozkir, \og CrossPhire: Benefiting Multimodality for Robust Phishing Web Page Identification \fg, \emph{Applied Sciences}, 16(2), 751, 2026. \url{https://doi.org/10.3390/app16020751}
+\bibitem{phiusiil} A. Prasad, S. Chandra, \og PhiUSIIL: A diverse security profile empowered phishing URL detection framework based on similarity index and incremental learning \fg, \emph{Computers \& Security}, 2024. \url{https://doi.org/10.1016/j.cose.2023.103545}
+\bibitem{petchetti} S. C. Petchetti, \og Beyond 99.9\% accuracy: feature engineering and dataset artefacts in phishing URL detection \fg, \emph{Royal Society Open Science}, 13(12), 2026. \url{https://doi.org/10.1098/rsos.260829}
+\bibitem{zenodo} D. K. Yadav et al., \og Phishing and Legitimate Websites Dataset \fg, Zenodo, 2026. \url{https://zenodo.org/records/23477065}
+\bibitem{phishiris} F. C. Dalgic, A. S. Bozkir, M. Aydos, \og Phish-IRIS: A New Approach for Vision Based Brand Prediction of Phishing Web Pages via Compact Visual Descriptors \fg, ISMSIT, 2018.
+\bibitem{sahingoz} O. K. Sahingoz, E. Buber, O. Demir, B. Diri, \og Machine learning based phishing detection from URLs \fg, \emph{Expert Systems with Applications}, 117, 345--357, 2019.
+\bibitem{urlnet} H. Le, Q. Pham, D. Sahoo, S. C. H. Hoi, \og URLNet: Learning a URL Representation with Deep Learning for Malicious URL Detection \fg, arXiv:1802.03162, 2018.
+\bibitem{visualphishnet} S. Abdelnabi, K. Krombholz, M. Fritz, \og VisualPhishNet: Zero-Day Phishing Website Detection by Visual Similarity \fg, ACM CCS, 2020.
+\bibitem{phishpedia} Y. Lin et al., \og Phishpedia: A Hybrid Deep Learning Based Approach to Visually Identify Phishing Webpages \fg, USENIX Security, 2021.
+\bibitem{phishintention} R. Liu et al., \og Inferring Phishing Intention via Webpage Appearance and Dynamics: A Deep Vision Based Approach \fg, USENIX Security, 2022.
+\bibitem{efficientnet} M. Tan, Q. V. Le, \og EfficientNet: Rethinking Model Scaling for Convolutional Neural Networks \fg, ICML, 2019.
+\bibitem{xgboost} T. Chen, C. Guestrin, \og XGBoost: A Scalable Tree Boosting System \fg, KDD, 2016.
+\bibitem{gradcam} R. R. Selvaraju et al., \og Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization \fg, ICCV, 2017.
+\bibitem{shap} S. M. Lundberg, S.-I. Lee, \og A Unified Approach to Interpreting Model Predictions \fg, NeurIPS, 2017.
+\bibitem{calibration} C. Guo, G. Pleiss, Y. Sun, K. Q. Weinberger, \og On Calibration of Modern Neural Networks \fg, ICML, 2017.
+\bibitem{mcnemar} Q. McNemar, \og Note on the sampling error of the difference between correlated proportions or percentages \fg, \emph{Psychometrika}, 12, 153--157, 1947.
+\end{thebibliography}
+\end{document}

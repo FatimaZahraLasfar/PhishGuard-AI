@@ -1,0 +1,24 @@
+\begin{table}[H]\centering\small\caption{Performances sur le jeu de test (\%)}\begin{tabular}{lrrrrrr}\toprule
+Modèle & Exact. & Préc. & Rappel & F1 & ROC & PR\\\midrule
+Rég. logistique & 98,7 & 99,5 & 98,8 & 99,2 & 99,8 & 99,9\\
+XGBoost & 98,8 & 99,3 & 99,1 & 99,2 & 99,8 & 100,0\\
+MLP URL & 98,8 & 99,3 & 99,1 & 99,2 & 99,8 & 99,9\\
+CNN & 88,8 & 58,1 & 61,6 & 59,8 & 86,2 & 51,3\\
+EffNetB0 gelé & 87,5 & 54,3 & 45,2 & 49,3 & 84,5 & 51,9\\
+EffNetB0 affiné & 84,5 & 44,7 & 64,4 & 52,8 & 85,6 & 59,0\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[H]\centering\small\caption{Taux d'erreur et temps d'inférence}\begin{tabular}{lrrr}\toprule
+Modèle & FPR (\%) & FNR (\%) & Inférence (ms)\\\midrule
+Rég. logistique & 1,7 & 1,2 & 0,2\\
+XGBoost & 2,1 & 0,9 & 0,5\\
+MLP URL & 2,4 & 0,9 & 4,5\\
+CNN & 6,9 & 38,4 & 18,2\\
+EffNetB0 gelé & 5,9 & 54,8 & 306,7\\
+EffNetB0 affiné & 12,4 & 35,6 & 315,7\\
+\bottomrule\end{tabular}\end{table}
+Une seule exécution par modèle : la variabilité due à l'initialisation n'est pas mesurée.
+\begin{figure}[H]\centering\includegraphics[width=0.8\linewidth,height=8cm,keepaspectratio]{figures/confusion_matrix.png}\caption{Matrices de confusion (test)}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.75\linewidth,height=8cm,keepaspectratio]{figures/roc_visual.png}\caption{Courbes ROC, modèles visuels}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.75\linewidth,height=8cm,keepaspectratio]{figures/roc_url.png}\caption{Courbes ROC, modèles d'URL}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.75\linewidth,height=8cm,keepaspectratio]{figures/curves_V2_effnet.png}\caption{Perte et exactitude, EfficientNetB0 affiné}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=0.75\linewidth,height=8cm,keepaspectratio]{figures/curves_V0_cnn.png}\caption{Perte et exactitude, CNN}\end{figure}
